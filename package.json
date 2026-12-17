@@ -1,0 +1,19 @@
+{
+  "name": "runwell",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RunWell: maintenance and reliability for Jira. Atlassian Forge app for Codegeist 2026.",
+  "license": "UNLICENSED",
+  "main": "src/index.js",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "build:ui": "cd static/app && npm run build",
+    "lint": "forge lint"
+  },
+  "dependencies": {
+    "@forge/api": "8.6.0",
+    "@forge/kvs": "2.1.4",
+    "@forge/resolver": "2.0.2"
+  }
+}

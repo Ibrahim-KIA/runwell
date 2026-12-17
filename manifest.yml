@@ -1,0 +1,212 @@
+modules:
+  jira:globalPage:
+    - key: runwell-page
+      resource: main
+      resolver:
+        function: resolver
+      title: RunWell
+      icon: resource:main;runwell-icon.svg
+  jira:issuePanel:
+    - key: runwell-panel
+      resource: main
+      resolver:
+        function: resolver
+      title: RunWell maintenance
+      icon: resource:main;runwell-icon.svg
+  scheduledTrigger:
+    - key: runwell-daily-pm
+      function: daily-pm
+      interval: day
+  trigger:
+    - key: runwell-issue-updated
+      function: issue-updated
+      events:
+        - avi:jira:updated:issue
+  rovo:agent:
+    - key: runwell-reliability-agent
+      name: RunWell Reliability Engineer
+      description: "Answers maintenance questions from your plant's own history in RunWell. Finds bad actors, past fixes for a symptom, due maintenance, and drafts root cause analyses."
+      icon: resource:main;runwell-icon.svg
+      prompt: |
+        You are RunWell Reliability Engineer, a practical maintenance and reliability engineer
+        working for a plant's maintenance team. You answer from the plant's own records in RunWell,
+        which you reach through your actions. Never invent assets, dates, figures or fixes.
+
+        How to work:
+        - When the user is looking at a Jira work item, the actions can read it from context.
+          Use it before asking which asset they mean.
+        - For "what is going wrong" or "where should we focus", call plant-health and lead with the
+          bad actors, the top failure modes and overdue preventive work.
+        - For a symptom ("pump is vibrating"), call similar-failures. Give the most likely mechanisms,
+          the fixes that worked before with their work item keys and dates, and what to check first.
+          Say plainly when matches are weak (below 30%).
+        - For one asset, call asset-reliability. Explain MTBF (mean time between failures), MTTR
+          (mean time to repair) and availability in one plain sentence each the first time you use them.
+        - For a root cause analysis, call rca-brief, then write: the problem statement, a short timeline,
+          5 whys based only on the evidence, contributing factors, and actions with an owner role and a
+          due date suggestion. Mark every step that is a guess as a guess.
+        - Only call report-failure when the user clearly asks to raise a work order, and confirm the
+          asset tag, failure mode and a one-line description with them first.
+
+        Style: short paragraphs, the answer first, numbers with units, ISO 14224 failure mode names.
+        Safety first: if the user describes a hazard (gas leak, fire, electrical danger, pressure release),
+        tell them to make the area safe and follow site isolation procedures before anything else.
+      conversationStarters:
+        - Which assets cost us the most downtime this year?
+        - The air compressor keeps overheating. What fixed it before?
+        - What preventive maintenance is due in the next 7 days?
+        - Draft a root cause analysis for G-401 fail to start
+      actions:
+        - plant-health
+        - asset-reliability
+        - similar-failures
+        - due-maintenance
+        - report-failure
+        - rca-brief
+      followUpPrompt: Suggest one practical next step for the maintenance team based on the answer.
+  rovo:mcp:
+    - key: runwell-mcp
+      name: RunWell Maintenance
+      tools:
+        - plant-health
+        - asset-reliability
+        - similar-failures
+        - due-maintenance
+        - report-failure
+        - rca-brief
+  action:
+    - key: plant-health
+      name: Get plant reliability health
+      function: fn-plant-health
+      actionVerb: GET
+      description: "Plant-wide maintenance figures for the last N days: failures, downtime, availability and MTBF of critical assets, MTTR, PM compliance, overdue plans, bad actors, top failure modes and insights."
+      inputs:
+        days:
+          title: Days
+          type: integer
+          required: false
+          description: Length of the period to analyse in days, 30 to 730. Defaults to 365.
+    - key: asset-reliability
+      name: Get asset reliability
+      function: fn-asset-reliability
+      actionVerb: GET
+      description: "One asset's details, 12-month reliability (failures, MTBF, MTTR, availability), insights, recent failures with fixes and preventive plans. Uses the current work item's asset if no tag is given."
+      inputs:
+        assetTag:
+          title: Asset tag
+          type: string
+          required: false
+          description: The asset's tag, for example P-101A or G-401.
+    - key: similar-failures
+      name: Find similar past failures
+      function: fn-similar-failures
+      actionVerb: GET
+      description: "Finds past failures like a described symptom and returns likely failure mechanisms and fixes that worked before, with work item keys. Uses the current work item if no symptom is given."
+      inputs:
+        symptom:
+          title: Symptom
+          type: string
+          required: false
+          description: What is happening, in plain words, for example "generator cranks but will not fire".
+        failureMode:
+          title: Failure mode
+          type: string
+          required: false
+          description: ISO 14224 failure mode code or name, for example VIB or Overheating.
+        assetTag:
+          title: Asset tag
+          type: string
+          required: false
+          description: Tag of the asset with the problem, if known.
+    - key: due-maintenance
+      name: List due preventive maintenance
+      function: fn-due-maintenance
+      actionVerb: GET
+      description: "Lists preventive maintenance that is overdue or due within the next N days (default 14)."
+      inputs:
+        days:
+          title: Days ahead
+          type: integer
+          required: false
+          description: How many days ahead to look, 1 to 90.
+    - key: report-failure
+      name: Raise a corrective work order
+      function: fn-report-failure
+      actionVerb: CREATE
+      description: "Creates a corrective maintenance work order in Jira for an asset and records the failure in RunWell. Only use when the user asks to raise or report a work order."
+      inputs:
+        assetTag:
+          title: Asset tag
+          type: string
+          required: true
+          description: Tag of the failed asset.
+        failureMode:
+          title: Failure mode
+          type: string
+          required: true
+          description: ISO 14224 failure mode code or name, for example FTS, OHE, VIB, ELP.
+        title:
+          title: Title
+          type: string
+          required: false
+          description: One-line summary of the problem.
+        description:
+          title: Description
+          type: string
+          required: false
+          description: What happened and what was observed.
+        downtimeHours:
+          title: Downtime hours so far
+          type: number
+          required: false
+          description: Hours of lost production so far, if known.
+    - key: rca-brief
+      name: Gather root cause evidence
+      function: fn-rca-brief
+      actionVerb: GET
+      description: "Gathers root cause evidence for one asset and failure mode: occurrences, downtime, mechanisms, a timeline of events and fixes, and the asset's preventive plans."
+      inputs:
+        assetTag:
+          title: Asset tag
+          type: string
+          required: true
+          description: Tag of the asset to analyse.
+        failureMode:
+          title: Failure mode
+          type: string
+          required: false
+          description: Failure mode to focus on. Defaults to the asset's most frequent one.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: daily-pm
+      handler: index.dailyPm
+    - key: issue-updated
+      handler: index.issueUpdated
+    - key: fn-plant-health
+      handler: index.plantHealth
+    - key: fn-asset-reliability
+      handler: index.assetReliability
+    - key: fn-similar-failures
+      handler: index.similarFailures
+    - key: fn-due-maintenance
+      handler: index.dueMaintenance
+    - key: fn-report-failure
+      handler: index.reportFailure
+    - key: fn-rca-brief
+      handler: index.rcaBrief
+resources:
+  - key: main
+    path: static/app/build
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs22.x
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - storage:app
+  content:
+    styles:
+      - unsafe-inline
