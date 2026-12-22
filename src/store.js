@@ -121,7 +121,8 @@ class Store {
   deletePlan(id) { return this.b.delete(PREFIX.plan + id); }
   listEvents() { return this._all(PREFIX.event); }
   getEvent(id) { return this._get(PREFIX.event, id); }
-  putEvent(e) { return this._put(PREFIX.event, e); }
+  // Account IDs are never kept: drop the reporter ID that older records may hold.
+  putEvent({ reportedBy, ...e }) { return this._put(PREFIX.event, e); }
   listPmOrders() { return this._all(PREFIX.pmOrder); }
   getPmOrder(id) { return this._get(PREFIX.pmOrder, id); }
   putPmOrder(o) { return this._put(PREFIX.pmOrder, o); }

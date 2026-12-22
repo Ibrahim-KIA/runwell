@@ -132,7 +132,6 @@ function createService({ store, jira, now = () => new Date() }) {
       parts: '',
       downtimeHours: hours(input.downtimeHours, 'Downtime'),
       repairHours: 0,
-      reportedBy: input.accountId || null,
     };
     const crit = iso.CRITICALITY[asset.criticality];
     const issue = await createWorkOrder(cfg, {
